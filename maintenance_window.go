@@ -31,9 +31,20 @@ type MaintenanceWindow struct {
 	EndsAt   string `json:"endsAt"`
 
 	// RepeatInterval, between 1 and 365, and RepeatUnit repeat the window
-	// from its first occurrence. A zero RepeatInterval means no repeat.
+	// from its first occurrence. A zero RepeatInterval and an empty
+	// RepeatCron mean no repeat.
 	RepeatInterval int                         `json:"repeatInterval"`
 	RepeatUnit     MaintenanceWindowRepeatUnit `json:"repeatUnit"`
+
+	// RepeatCron repeats the window on a five-field cron expression (minute,
+	// hour, day of month, month, day of week) read in Timezone, such as
+	// "0 22 * * 6" for every Saturday at 22:00. The minute and the hour are
+	// single numbers, as a schedule starts at most once a day. StartsAt must
+	// be an occurrence of the expression, and each occurrence must end
+	// before the next one starts. It cannot be combined with RepeatInterval
+	// and RepeatUnit. The API returns the expression with single spaces
+	// between its fields.
+	RepeatCron string `json:"repeatCron"`
 
 	// RepeatEndsAt is the last calendar date, in Timezone, on which an
 	// occurrence may start, preferably as YYYY-MM-DD.
@@ -80,6 +91,7 @@ func (mw MaintenanceWindow) MarshalJSON() ([]byte, error) {
 		alias
 		RepeatInterval    *int                         `json:"repeatInterval"`
 		RepeatUnit        *MaintenanceWindowRepeatUnit `json:"repeatUnit"`
+		RepeatCron        *string                      `json:"repeatCron"`
 		RepeatEndsAt      *string                      `json:"repeatEndsAt"`
 		Tags              []string                     `json:"tags"`
 		Timezone          *string                      `json:"timezone"`
@@ -89,6 +101,7 @@ func (mw MaintenanceWindow) MarshalJSON() ([]byte, error) {
 		alias:             alias(mw),
 		RepeatInterval:    nullIfZero(mw.RepeatInterval),
 		RepeatUnit:        nullIfZero(mw.RepeatUnit),
+		RepeatCron:        nullIfZero(mw.RepeatCron),
 		RepeatEndsAt:      nullIfZero(mw.RepeatEndsAt),
 		Tags:              emptyIfNil(mw.Tags),
 		Timezone:          nullIfZero(mw.Timezone),

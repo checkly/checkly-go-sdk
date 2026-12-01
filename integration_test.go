@@ -477,22 +477,31 @@ func TestGetGroupIntegration(t *testing.T) {
 
 //Dashboard
 
+// integrationDashboard is testDashboard without a custom domain. The API
+// refuses Checkly's own domains, and any other domain would be registered
+// with the hosting provider of every dashboard.
+var integrationDashboard = func() checkly.Dashboard {
+	d := testDashboard
+	d.CustomDomain = ""
+	return d
+}()
+
 func TestCreateDashboardIntegration(t *testing.T) {
 	client := setupClient(t)
 
-	gotDashboard, err := client.CreateDashboard(context.Background(), testDashboard)
+	gotDashboard, err := client.CreateDashboard(context.Background(), integrationDashboard)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = client.DeleteDashboard(context.Background(), gotDashboard.DashboardID) }()
-	if !cmp.Equal(testDashboard, *gotDashboard, ignoreDashboardFields) {
-		t.Fatal(cmp.Diff(testDashboard, *gotDashboard, ignoreDashboardFields))
+	if !cmp.Equal(integrationDashboard, *gotDashboard, ignoreDashboardFields) {
+		t.Fatal(cmp.Diff(integrationDashboard, *gotDashboard, ignoreDashboardFields))
 	}
 }
 
 func TestGetDashboardIntegration(t *testing.T) {
 	client := setupClient(t)
-	dash, err := client.CreateDashboard(context.Background(), testDashboard)
+	dash, err := client.CreateDashboard(context.Background(), integrationDashboard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -501,8 +510,8 @@ func TestGetDashboardIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !cmp.Equal(testDashboard, *gotDashboard, ignoreDashboardFields) {
-		t.Fatal(cmp.Diff(testDashboard, *gotDashboard, ignoreDashboardFields))
+	if !cmp.Equal(integrationDashboard, *gotDashboard, ignoreDashboardFields) {
+		t.Fatal(cmp.Diff(integrationDashboard, *gotDashboard, ignoreDashboardFields))
 	}
 }
 
