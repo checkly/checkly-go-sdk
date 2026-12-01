@@ -95,7 +95,8 @@ type PlaywrightCheck struct {
 	EngineVersion *string `json:"engineVersion"`
 	// ResolvedEngineVersion is the Node.js release a run of the check uses,
 	// such as "24.11.1". Only the API sets it, on every create and update. It
-	// is nil for [PlaywrightEngineBun].
+	// is nil for [PlaywrightEngineBun], and nil when no available release
+	// satisfied EngineVersion at the last create or update.
 	ResolvedEngineVersion *string `json:"resolvedEngineVersion"`
 
 	CreatedAt time.Time `json:"created_at,omitempty"`
