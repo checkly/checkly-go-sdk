@@ -15,8 +15,9 @@ import (
 
 // Sentinel errors for the API failures callers commonly branch on. An
 // *APIError matches them with errors.Is according to its status code (and,
-// for ErrAccountNotAccessible, ErrValidation, ErrSlackIntegrationNotConnected
-// and ErrUnresolvableSlackHandles, its body), also when wrapped:
+// for ErrAccountNotAccessible, ErrValidation, ErrSlackIntegrationNotConnected,
+// ErrUnresolvableSlackDestinations and ErrUnresolvableSlackHandles, its body),
+// also when wrapped:
 //
 //	if errors.Is(err, checkly.ErrNotFound) { ... }
 var (
@@ -58,12 +59,20 @@ var (
 	// Slack workspace. The error is a [*SlackIntegrationNotConnectedError].
 	// Such an error also matches ErrBadRequest.
 	ErrSlackIntegrationNotConnected = errors.New("slack integration not connected")
-	// ErrUnresolvableSlackHandles matches a 400 response with the error code
-	// ERR_UNRESOLVABLE_SLACK_HANDLE, or unresolvable_handles as the API sends
-	// it today: a Slack App alert channel names @handles that the connected
-	// Slack workspace has no single member for. The error is an
-	// [*UnresolvableSlackHandlesError], which lists them. Such an error also
-	// matches ErrBadRequest.
+	// ErrUnresolvableSlackDestinations matches a 400 response with the error
+	// code ERR_UNRESOLVABLE_SLACK_DESTINATIONS: a Slack App alert channel
+	// names #channels or @handles that the connected Slack workspace cannot
+	// resolve. The error is an [*UnresolvableSlackDestinationsError], which
+	// lists them. Such an error also matches ErrBadRequest.
+	ErrUnresolvableSlackDestinations = errors.New("unresolvable slack destinations")
+	// ErrUnresolvableSlackHandles matches a 400 response with the code
+	// unresolvable_handles, or ERR_UNRESOLVABLE_SLACK_HANDLE: a Slack App
+	// alert channel names @handles that the connected Slack workspace has no
+	// single member for. The error is an [*UnresolvableSlackHandlesError],
+	// which lists them. Such an error also matches ErrBadRequest. Versions of
+	// the API that report unresolvable #channels too answer with
+	// [ErrUnresolvableSlackDestinations] instead, for handles and channels
+	// alike, so handle both.
 	ErrUnresolvableSlackHandles = errors.New("unresolvable slack handles")
 )
 
@@ -136,14 +145,21 @@ const (
 	// alert channel write on an account without a connected Slack
 	// workspace.
 	errorCodeSlackIntegrationNotConnected = "ERR_SLACK_INTEGRATION_NOT_CONNECTED"
-	// errorCodeUnresolvableSlackHandle is the code for a Slack App alert
-	// channel write whose @handles the Slack workspace cannot resolve.
+	// errorCodeUnresolvableSlackDestinations is the code for a Slack App
+	// alert channel write whose #channels or @handles the Slack workspace
+	// cannot resolve.
+	errorCodeUnresolvableSlackDestinations = "ERR_UNRESOLVABLE_SLACK_DESTINATIONS"
+	// errorCodeUnresolvableSlackHandle is an errorCode name for @handles the
+	// Slack workspace cannot resolve. The API has not sent it: it went from
+	// unresolvable_handles to errorCodeUnresolvableSlackDestinations. It is
+	// still recognised, as earlier versions of the SDK did.
 	errorCodeUnresolvableSlackHandle = "ERR_UNRESOLVABLE_SLACK_HANDLE"
 )
 
-// The Slack App alert channel writes send their codes in lower snake case in
-// the code field instead of errorCode. These are those names for the codes
-// above, which are the names in the errorCode format; both are recognised.
+// Versions of the API before ERR_UNRESOLVABLE_SLACK_DESTINATIONS send the
+// Slack App alert channel codes in lower snake case in the code field instead
+// of errorCode. These are those names for the codes above; both are
+// recognised.
 const (
 	snakeErrorCodeSlackIntegrationNotConnected = "slack_integration_not_connected"
 	snakeErrorCodeUnresolvableSlackHandle      = "unresolvable_handles"
@@ -201,7 +217,7 @@ func (e *UnresolvableSlackHandlesError) Error() string {
 	}
 	handles := make([]string, len(e.Handles))
 	for i, h := range e.Handles {
-		handles[i] = fmt.Sprintf("%s (%s)", h.Handle, slackHandleReason(h.Reason))
+		handles[i] = fmt.Sprintf("%s (%s)", h.Handle, slackDestinationReason(h.Reason))
 	}
 	return fmt.Sprintf("the connected Slack workspace cannot resolve the Slack handles %s. %s", strings.Join(handles, ", "), unresolvableSlackHandleHint)
 }
@@ -210,10 +226,13 @@ func (e *UnresolvableSlackHandlesError) Error() string {
 // write with handles the Slack workspace cannot resolve.
 const unresolvableSlackHandleHint = "Use the Slack handles of members of the connected Slack workspace."
 
-// slackHandleReason describes a reason of an [UnresolvedSlackHandle] in
-// words, or returns an unknown reason as it is.
-func slackHandleReason(reason string) string {
+// slackDestinationReason describes a reason of an [UnresolvedSlackDestination]
+// or an [UnresolvedSlackHandle] in words, or returns an unknown reason as it
+// is.
+func slackDestinationReason(reason string) string {
 	switch reason {
+	case "channel_not_found":
+		return "not in the workspace; it may be archived, or private without the Checkly app invited"
 	case "handle_not_found":
 		return "no member has it"
 	case "handle_ambiguous":
@@ -239,6 +258,52 @@ type UnresolvedSlackHandle struct {
 	Reason string `json:"reason"`
 }
 
+// UnresolvableSlackDestinationsError is returned for a Slack App alert
+// channel write that names #channels or @handles the connected Slack
+// workspace could not resolve. It matches [ErrUnresolvableSlackDestinations]
+// and [ErrBadRequest], and errors.As finds the embedded *APIError too. Its
+// text names the channels and handles and why each failed, and leaves out the
+// request and the response.
+type UnresolvableSlackDestinationsError struct {
+	*APIError
+	// Destinations are the unresolved channels and handles, from the details
+	// field of the response. It is nil when the details have another shape.
+	Destinations []UnresolvedSlackDestination
+}
+
+func (e *UnresolvableSlackDestinationsError) Error() string {
+	if len(e.Destinations) == 0 {
+		return "the connected Slack workspace cannot resolve some of the Slack channels and handles. " + unresolvableSlackDestinationHint
+	}
+	entries := make([]string, len(e.Destinations))
+	for i, d := range e.Destinations {
+		entries[i] = fmt.Sprintf("%s (%s)", d.Entry, slackDestinationReason(d.Reason))
+	}
+	return fmt.Sprintf("the connected Slack workspace cannot resolve the Slack channels and handles %s. %s", strings.Join(entries, ", "), unresolvableSlackDestinationHint)
+}
+
+// Unwrap returns the embedded *APIError.
+func (e *UnresolvableSlackDestinationsError) Unwrap() error { return e.APIError }
+
+// unresolvableSlackDestinationHint says how to resolve a Slack App alert
+// channel write with channels or handles the Slack workspace cannot resolve.
+const unresolvableSlackDestinationHint = "Use channels and the handles of members of the connected Slack workspace, and invite the Checkly app to private channels."
+
+// UnresolvedSlackDestination is a #channel or @handle of a Slack App alert
+// channel that the connected Slack workspace could not resolve, in
+// [UnresolvableSlackDestinationsError].Destinations.
+type UnresolvedSlackDestination struct {
+	// Entry is the channel or handle as the alert channel names it, such as
+	// "#alerts" or "@alice".
+	Entry string `json:"entry"`
+	// Reason is the API's reason: "channel_not_found" for a channel the
+	// workspace does not list, which may be archived, or private without the
+	// Checkly app invited; "handle_not_found" when no member has the handle,
+	// "handle_ambiguous" when several do, and "handle_reserved" for
+	// @everyone, @here and @channel.
+	Reason string `json:"reason"`
+}
+
 // maxMessageExcerpt is the number of bytes of an error message kept in
 // APIError.Message: the message field of a JSON error body, or a body that is
 // not JSON, typically an HTML page from a proxy. Real messages are rarely
@@ -246,8 +311,9 @@ type UnresolvedSlackHandle struct {
 const maxMessageExcerpt = 500
 
 // APIError is returned when the API answers with a status the method does not
-// accept, wrapped in a [SlackIntegrationNotConnectedError] or an
-// [UnresolvableSlackHandlesError] for those Slack App alert channel errors.
+// accept, wrapped in a [SlackIntegrationNotConnectedError], an
+// [UnresolvableSlackDestinationsError] or an [UnresolvableSlackHandlesError]
+// for those Slack App alert channel errors.
 // Use errors.As to inspect it, or errors.Is with the sentinel errors above to
 // classify it.
 //
@@ -379,6 +445,8 @@ func (e *APIError) Is(target error) bool {
 		return e.StatusCode == http.StatusTooManyRequests
 	case ErrSlackIntegrationNotConnected:
 		return e.StatusCode == http.StatusBadRequest && isSlackIntegrationNotConnected(e.Code)
+	case ErrUnresolvableSlackDestinations:
+		return e.StatusCode == http.StatusBadRequest && e.Code == errorCodeUnresolvableSlackDestinations
 	case ErrUnresolvableSlackHandles:
 		return e.StatusCode == http.StatusBadRequest && isUnresolvableSlackHandle(e.Code)
 	}
@@ -441,8 +509,9 @@ type errorBody struct {
 // newAPIError describes res, a response whose status the method does not
 // accept. want lists the accepted statuses and accountID is the account the
 // client selected, if any; both only feed the error text. The error is an
-// *APIError, or a *SlackIntegrationNotConnectedError or
-// *UnresolvableSlackHandlesError wrapping one.
+// *APIError, or a *SlackIntegrationNotConnectedError,
+// *UnresolvableSlackDestinationsError or *UnresolvableSlackHandlesError
+// wrapping one.
 func newAPIError(res rawResponse, want []int, accountID string) error {
 	status, header, body := res.status, res.header, res.body
 	e := &APIError{
@@ -482,6 +551,15 @@ func newAPIError(res rawResponse, want []int, accountID string) error {
 		case isSlackIntegrationNotConnected(e.Code):
 			e.hint = slackIntegrationNotConnectedHint
 			return &SlackIntegrationNotConnectedError{APIError: e}
+		case e.Code == errorCodeUnresolvableSlackDestinations:
+			e.hint = unresolvableSlackDestinationHint
+			slackErr := &UnresolvableSlackDestinationsError{APIError: e}
+			// Details of another shape are left out entirely.
+			var destinations []UnresolvedSlackDestination
+			if json.Unmarshal(parsed.Details, &destinations) == nil {
+				slackErr.Destinations = destinations
+			}
+			return slackErr
 		case isUnresolvableSlackHandle(e.Code):
 			e.hint = unresolvableSlackHandleHint
 			slackErr := &UnresolvableSlackHandlesError{APIError: e}

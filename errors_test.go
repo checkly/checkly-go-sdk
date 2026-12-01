@@ -123,7 +123,7 @@ func TestErrorMessages(t *testing.T) {
 			reply: errorReply{status: 400, body: `{"statusCode":400,"error":"Bad Request","message":"The \"to\" date should be after the \"from\" date."}`},
 			want:  `GET /v1/checks/abc: 400 Bad Request: The "to" date should be after the "from" date.`,
 			is:    []error{checkly.ErrBadRequest},
-			isNot: []error{checkly.ErrValidation, checkly.ErrSlackIntegrationNotConnected, checkly.ErrUnresolvableSlackHandles},
+			isNot: []error{checkly.ErrValidation, checkly.ErrSlackIntegrationNotConnected, checkly.ErrUnresolvableSlackHandles, checkly.ErrUnresolvableSlackDestinations},
 		},
 		{
 			// The Slack App alert channel writes send the code as the
@@ -132,14 +132,14 @@ func TestErrorMessages(t *testing.T) {
 			reply: errorReply{status: 400, body: `{"statusCode":400,"error":"Bad Request","message":"slack_integration_not_connected","code":"slack_integration_not_connected"}`},
 			want:  "no Slack workspace is connected to the Checkly account. Connect a Slack workspace in the Checkly web app under Account settings > Integrations, then try again.",
 			is:    []error{checkly.ErrSlackIntegrationNotConnected, checkly.ErrBadRequest},
-			isNot: []error{checkly.ErrValidation, checkly.ErrUnresolvableSlackHandles},
+			isNot: []error{checkly.ErrValidation, checkly.ErrUnresolvableSlackHandles, checkly.ErrUnresolvableSlackDestinations},
 		},
 		{
 			name:  "unresolvable slack handles",
 			reply: errorReply{status: 400, body: `{"statusCode":400,"error":"Bad Request","message":"unresolvable_handles","code":"unresolvable_handles","details":[{"handle":"@alice","reason":"handle_not_found"},{"handle":"@here","reason":"handle_reserved"}]}`},
 			want:  "the connected Slack workspace cannot resolve the Slack handles @alice (no member has it), @here (reserved by Slack). Use the Slack handles of members of the connected Slack workspace.",
 			is:    []error{checkly.ErrUnresolvableSlackHandles, checkly.ErrBadRequest},
-			isNot: []error{checkly.ErrValidation, checkly.ErrSlackIntegrationNotConnected},
+			isNot: []error{checkly.ErrValidation, checkly.ErrSlackIntegrationNotConnected, checkly.ErrUnresolvableSlackDestinations},
 		},
 		{
 			name:  "unresolvable slack handle with an unknown reason",
@@ -158,14 +158,35 @@ func TestErrorMessages(t *testing.T) {
 			reply: errorReply{status: 400, body: `{"statusCode":400,"error":"Bad Request","message":"Connect a Slack workspace first.","errorCode":"ERR_SLACK_INTEGRATION_NOT_CONNECTED"}`},
 			want:  "no Slack workspace is connected to the Checkly account. Connect a Slack workspace in the Checkly web app under Account settings > Integrations, then try again.",
 			is:    []error{checkly.ErrSlackIntegrationNotConnected, checkly.ErrBadRequest},
-			isNot: []error{checkly.ErrValidation, checkly.ErrUnresolvableSlackHandles},
+			isNot: []error{checkly.ErrValidation, checkly.ErrUnresolvableSlackHandles, checkly.ErrUnresolvableSlackDestinations},
 		},
 		{
 			name:  "unresolvable slack handle in errorCode",
 			reply: errorReply{status: 400, body: `{"statusCode":400,"error":"Bad Request","message":"Some Slack handles could not be resolved.","errorCode":"ERR_UNRESOLVABLE_SLACK_HANDLE","details":[{"handle":"@alice","reason":"handle_not_found"}]}`},
 			want:  "the connected Slack workspace cannot resolve the Slack handles @alice (no member has it). Use the Slack handles of members of the connected Slack workspace.",
 			is:    []error{checkly.ErrUnresolvableSlackHandles, checkly.ErrBadRequest},
-			isNot: []error{checkly.ErrValidation, checkly.ErrSlackIntegrationNotConnected},
+			isNot: []error{checkly.ErrValidation, checkly.ErrSlackIntegrationNotConnected, checkly.ErrUnresolvableSlackDestinations},
+		},
+		{
+			// The public alert channel writes report #channels and
+			// @handles under one code, with a readable message.
+			name:  "unresolvable slack destinations",
+			reply: errorReply{status: 400, body: `{"statusCode":400,"error":"Bad Request","message":"Some Slack destinations can't be used: #gone is not in the connected Slack workspace; @alice matches no member of the connected Slack workspace.","errorCode":"ERR_UNRESOLVABLE_SLACK_DESTINATIONS","details":[{"entry":"#gone","reason":"channel_not_found"},{"entry":"@alice","reason":"handle_not_found"}]}`},
+			want:  "the connected Slack workspace cannot resolve the Slack channels and handles #gone (not in the workspace; it may be archived, or private without the Checkly app invited), @alice (no member has it). Use channels and the handles of members of the connected Slack workspace, and invite the Checkly app to private channels.",
+			is:    []error{checkly.ErrUnresolvableSlackDestinations, checkly.ErrBadRequest},
+			isNot: []error{checkly.ErrValidation, checkly.ErrSlackIntegrationNotConnected, checkly.ErrUnresolvableSlackHandles},
+		},
+		{
+			name:  "unresolvable slack destinations with an unknown reason",
+			reply: errorReply{status: 400, body: `{"statusCode":400,"error":"Bad Request","message":"Some Slack destinations can't be used.","errorCode":"ERR_UNRESOLVABLE_SLACK_DESTINATIONS","details":[{"entry":"@here","reason":"handle_reserved"},{"entry":"#x","reason":"channel_frozen"}]}`},
+			want:  "the connected Slack workspace cannot resolve the Slack channels and handles @here (reserved by Slack), #x (channel_frozen). Use channels and the handles of members of the connected Slack workspace, and invite the Checkly app to private channels.",
+			is:    []error{checkly.ErrUnresolvableSlackDestinations, checkly.ErrBadRequest},
+		},
+		{
+			name:  "unresolvable slack destinations with details of another shape",
+			reply: errorReply{status: 400, body: `{"statusCode":400,"error":"Bad Request","message":"Some Slack destinations can't be used.","errorCode":"ERR_UNRESOLVABLE_SLACK_DESTINATIONS","details":{"entry":"#gone"}}`},
+			want:  "the connected Slack workspace cannot resolve some of the Slack channels and handles. Use channels and the handles of members of the connected Slack workspace, and invite the Checkly app to private channels.",
+			is:    []error{checkly.ErrUnresolvableSlackDestinations, checkly.ErrBadRequest},
 		},
 		{
 			// A code without a sentinel is still shown, once.
@@ -173,7 +194,7 @@ func TestErrorMessages(t *testing.T) {
 			reply: errorReply{status: 400, body: `{"statusCode":400,"error":"Bad Request","message":"slack_app_missing_account_context","code":"slack_app_missing_account_context"}`},
 			want:  "GET /v1/checks/abc: 400 Bad Request [slack_app_missing_account_context]",
 			is:    []error{checkly.ErrBadRequest},
-			isNot: []error{checkly.ErrSlackIntegrationNotConnected, checkly.ErrUnresolvableSlackHandles},
+			isNot: []error{checkly.ErrSlackIntegrationNotConnected, checkly.ErrUnresolvableSlackHandles, checkly.ErrUnresolvableSlackDestinations},
 		},
 		{
 			name:  "error code takes precedence over code",
@@ -472,6 +493,55 @@ func TestUnresolvableSlackHandlesError(t *testing.T) {
 			}
 			if !errors.Is(err, checkly.ErrUnresolvableSlackHandles) || !errors.Is(err, checkly.ErrBadRequest) {
 				t.Errorf("want a match for ErrUnresolvableSlackHandles and ErrBadRequest: %v", err)
+			}
+		})
+	}
+}
+
+// TestUnresolvableSlackDestinationsError checks that a response with the
+// unresolvable Slack destinations code is an
+// UnresolvableSlackDestinationsError with the channels and handles, which
+// errors.As also finds as its *APIError, and that it is not an
+// UnresolvableSlackHandlesError.
+func TestUnresolvableSlackDestinationsError(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		body string
+		want []checkly.UnresolvedSlackDestination
+	}{
+		{
+			name: "channels and handles",
+			body: `{"statusCode":400,"error":"Bad Request","message":"Some Slack destinations can't be used.","errorCode":"ERR_UNRESOLVABLE_SLACK_DESTINATIONS","details":[{"entry":"#gone","reason":"channel_not_found"},{"entry":"@bob","reason":"handle_ambiguous"}]}`,
+			want: []checkly.UnresolvedSlackDestination{{Entry: "#gone", Reason: "channel_not_found"}, {Entry: "@bob", Reason: "handle_ambiguous"}},
+		},
+		{
+			name: "details of another shape",
+			body: `{"statusCode":400,"error":"Bad Request","message":"Some Slack destinations can't be used.","errorCode":"ERR_UNRESOLVABLE_SLACK_DESTINATIONS","details":"#gone"}`,
+		},
+	} {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			c := newErrorServer(t, errorReply{status: 400, body: tc.body})
+			_, err := c.GetCheck(context.Background(), "abc")
+			var slackErr *checkly.UnresolvableSlackDestinationsError
+			if !errors.As(err, &slackErr) {
+				t.Fatalf("want *UnresolvableSlackDestinationsError, got %T: %v", err, err)
+			}
+			var apiErr *checkly.APIError
+			if !errors.As(err, &apiErr) || apiErr != slackErr.APIError {
+				t.Fatalf("errors.As does not find the embedded *APIError: %v", err)
+			}
+			if apiErr.StatusCode != 400 || apiErr.Code != "ERR_UNRESOLVABLE_SLACK_DESTINATIONS" || apiErr.Message != "Some Slack destinations can't be used." {
+				t.Errorf("unexpected fields %#v", apiErr)
+			}
+			if !reflect.DeepEqual(slackErr.Destinations, tc.want) {
+				t.Errorf("Destinations = %#v, want %#v", slackErr.Destinations, tc.want)
+			}
+			var handlesErr *checkly.UnresolvableSlackHandlesError
+			if errors.As(err, &handlesErr) || errors.Is(err, checkly.ErrUnresolvableSlackHandles) {
+				t.Errorf("want no UnresolvableSlackHandlesError match: %v", err)
 			}
 		})
 	}
