@@ -1,3 +1,15 @@
+# Upgrading from v2.6 to v2.7
+
+v2.7.0 adds an error type for Slack App alert channels. Code compiles unchanged.
+
+- **Unresolvable Slack channels and handles:** the API reports #channels and @handles of a Slack App alert channel
+  that the connected Slack workspace cannot resolve under one error code, `ERR_UNRESOLVABLE_SLACK_DESTINATIONS`.
+  Creating or updating such a channel fails with a `*UnresolvableSlackDestinationsError`, matching
+  `ErrUnresolvableSlackDestinations`, whose `Destinations` lists each channel or handle with its reason. Earlier
+  versions of the API reported only handles, as `*UnresolvableSlackHandlesError`. Code that branches on
+  `ErrUnresolvableSlackHandles` or `*UnresolvableSlackHandlesError` should also handle the new error, which is the
+  one the API sends for handles from now on.
+
 # Upgrading from v2.4 to v2.5
 
 v2.5.0 adds a method to the `Client` interface. Code that only calls a `Client` compiles unchanged.
@@ -185,7 +197,8 @@ log.Println(monitor.Name)
   | `ErrConflict` | 409 |
   | `ErrRateLimited` | 429 still rate limited after the client's retries |
   | `ErrSlackIntegrationNotConnected` | 400 with code `ERR_SLACK_INTEGRATION_NOT_CONNECTED` or `slack_integration_not_connected`: a Slack App alert channel on an account without a connected Slack workspace; the error is a `*SlackIntegrationNotConnectedError`, whose text says how to connect one without the request and response details, and which wraps the `*APIError`; also matches `ErrBadRequest` |
-  | `ErrUnresolvableSlackHandles` | 400 with code `ERR_UNRESOLVABLE_SLACK_HANDLE` or `unresolvable_handles`: a Slack App alert channel names handles the workspace cannot resolve; the error is a `*UnresolvableSlackHandlesError`, whose `Handles` lists them, whose text names them without the request and response details, and which wraps the `*APIError`; also matches `ErrBadRequest` |
+  | `ErrUnresolvableSlackDestinations` | 400 with errorCode `ERR_UNRESOLVABLE_SLACK_DESTINATIONS`: a Slack App alert channel names #channels or @handles the workspace cannot resolve; the error is a `*UnresolvableSlackDestinationsError`, whose `Destinations` lists them with a reason each, whose text names them without the request and response details, and which wraps the `*APIError`; also matches `ErrBadRequest`; since v2.7 |
+  | `ErrUnresolvableSlackHandles` | 400 with code `unresolvable_handles` (or `ERR_UNRESOLVABLE_SLACK_HANDLE`): a Slack App alert channel names handles the workspace cannot resolve; the error is a `*UnresolvableSlackHandlesError`, whose `Handles` lists them, whose text names them without the request and response details, and which wraps the `*APIError`; also matches `ErrBadRequest`. The API now reports handles and channels together as `ErrUnresolvableSlackDestinations`, which the SDK recognises since v2.7; see [Upgrading from v2.6 to v2.7](#upgrading-from-v26-to-v27) |
   | `ErrCheckTypeMismatch` | a typed getter got the ID of a check of another type (not an `*APIError`) |
   | `ErrUnsupportedCheckType` | `GetCheck` got the ID of a check of a type the SDK has no type for (not an `*APIError`) |
   | `ErrMissingAPIKey`, `ErrInvalidAPIKey`, `ErrMissingAccountID`, `ErrInvalidAccountID` | client construction and missing auth (not `*APIError`s, and they do not match `ErrUnauthorized`) |
