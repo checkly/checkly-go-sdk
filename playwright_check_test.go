@@ -133,6 +133,35 @@ func TestPlaywrightCheckDecodesResolvedEngineVersion(t *testing.T) {
 	}
 }
 
+func TestPlaywrightCheckDecodesResolvedEngine(t *testing.T) {
+	t.Parallel()
+	node, bun := checkly.PlaywrightEngineNode, checkly.PlaywrightEngineBun
+	responses := map[string]struct {
+		field string
+		want  *checkly.PlaywrightEngine
+	}{
+		"node": {field: `"resolvedEngine":"node"`, want: &node},
+		"bun":  {field: `"resolvedEngine":"bun"`, want: &bun},
+		"null": {field: `"resolvedEngine":null`},
+	}
+	for callName, c := range playwrightCheckCalls {
+		for responseName, r := range responses {
+			c, r := c, r
+			t.Run(callName+"/"+responseName, func(t *testing.T) {
+				t.Parallel()
+				client, _ := newRecordingServer(t, c.status, `{"id":"id1","checkType":"PLAYWRIGHT",`+r.field+`}`)
+				got, err := c.call(client, checkly.PlaywrightCheck{Name: "Playwright check"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !cmp.Equal(r.want, got.ResolvedEngine) {
+					t.Error(cmp.Diff(r.want, got.ResolvedEngine))
+				}
+			})
+		}
+	}
+}
+
 func TestPlaywrightCheckPayloadOmitsResolvedEngineVersion(t *testing.T) {
 	t.Parallel()
 	engine := checkly.PlaywrightEngineNode
@@ -142,6 +171,7 @@ func TestPlaywrightCheckPayloadOmitsResolvedEngineVersion(t *testing.T) {
 		Engine:                &engine,
 		EngineVersion:         &version,
 		ResolvedEngineVersion: &release,
+		ResolvedEngine:        &engine,
 	}
 	for _, callName := range []string{"create", "update"} {
 		c := playwrightCheckCalls[callName]
@@ -153,6 +183,7 @@ func TestPlaywrightCheckPayloadOmitsResolvedEngineVersion(t *testing.T) {
 			}
 			body := lastBody()
 			assertRawBodyKeyAbsent(t, body, "resolvedEngineVersion")
+			assertRawBodyKeyAbsent(t, body, "resolvedEngine")
 			assertRawBodyField(t, body, "engineVersion", `"^24"`)
 		})
 	}

@@ -98,6 +98,10 @@ type PlaywrightCheck struct {
 	// is nil for [PlaywrightEngineBun], and nil when no available release
 	// satisfied EngineVersion at the last create or update.
 	ResolvedEngineVersion *string `json:"resolvedEngineVersion"`
+	// ResolvedEngine is the JavaScript runtime a run of the check uses. Only
+	// the API sets it. It is Engine when Engine is set, and the runtime that
+	// Checkly runs the check in by default when Engine is nil.
+	ResolvedEngine *PlaywrightEngine `json:"resolvedEngine"`
 
 	CreatedAt time.Time `json:"created_at,omitempty"`
 	UpdatedAt time.Time `json:"updated_at,omitempty"`
@@ -112,6 +116,7 @@ type playwrightCheckPayload struct {
 	CreatedAt             *time.Time `json:"created_at,omitempty"`            // Skip, can't be changed.
 	UpdatedAt             *time.Time `json:"updated_at,omitempty"`            // Skip, can't be changed.
 	ResolvedEngineVersion *string    `json:"resolvedEngineVersion,omitempty"` // Skip, set by the API.
+	ResolvedEngine        *string    `json:"resolvedEngine,omitempty"`        // Skip, set by the API.
 }
 
 func createPlaywrightCheckPayload(check PlaywrightCheck) playwrightCheckPayload {
