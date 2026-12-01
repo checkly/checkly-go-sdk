@@ -74,6 +74,7 @@ func TestMaintenanceWindowMarshalsEveryField(t *testing.T) {
 		"endsAt":            "",
 		"repeatInterval":    nil,
 		"repeatUnit":        nil,
+		"repeatCron":        nil,
 		"repeatEndsAt":      nil,
 		"tags":              []any{},
 		"timezone":          nil,
@@ -147,6 +148,7 @@ func TestMaintenanceWindowMarshalsSetValues(t *testing.T) {
 		"endsAt":            "",
 		"repeatInterval":    2.0,
 		"repeatUnit":        "WEEK",
+		"repeatCron":        nil,
 		"repeatEndsAt":      "2030-01-01",
 		"tags":              []any{"pause"},
 		"timezone":          "Europe/Berlin",
@@ -320,4 +322,62 @@ func TestMaintenanceWindowComponentConfigsDecoding(t *testing.T) {
 	}
 	assertRawNestedBodyField(t, lastBody(), "statusPageVisibility", "componentConfigs",
 		`[{"statusPageId":"page-1","affectAllComponents":false,"components":[{"componentId":"component-1","status":"UNDER_MAINTENANCE"}]}]`)
+}
+
+// A window read from the API is sent back as it was read, so a cron window
+// keeps its expression and sends no interval, and a window without one sends
+// no expression.
+func TestMaintenanceWindowRepeatCron(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	c, lastBody := newRecordingServer(t, http.StatusOK,
+		`{"id":1,"name":"TEST","repeatInterval":null,"repeatUnit":null,"repeatCron":"0 22 * * 6","repeatEndsAt":"2030-01-01"}`)
+	created, err := c.CreateMaintenanceWindow(ctx, checkly.MaintenanceWindow{Name: "TEST", RepeatCron: "0 22 * * 6"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertRawBodyField(t, lastBody(), "repeatCron", `"0 22 * * 6"`)
+	assertRawBodyField(t, lastBody(), "repeatInterval", `null`)
+	assertRawBodyField(t, lastBody(), "repeatUnit", `null`)
+	if created.RepeatCron != "0 22 * * 6" {
+		t.Errorf("create: want the cron expression of the response, got %q", created.RepeatCron)
+	}
+
+	mw, err := c.GetMaintenanceWindow(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mw.RepeatCron != "0 22 * * 6" || mw.RepeatInterval != 0 || mw.RepeatUnit != "" {
+		t.Errorf("get: want only the cron expression, got %+v", *mw)
+	}
+	if _, err := c.UpdateMaintenanceWindow(ctx, 1, *mw); err != nil {
+		t.Fatal(err)
+	}
+	assertRawBodyField(t, lastBody(), "repeatCron", `"0 22 * * 6"`)
+	assertRawBodyField(t, lastBody(), "repeatInterval", `null`)
+	assertRawBodyField(t, lastBody(), "repeatEndsAt", `"2030-01-01"`)
+
+	mw.RepeatCron = ""
+	mw.RepeatInterval = 1
+	mw.RepeatUnit = checkly.MaintenanceWindowRepeatUnitWeek
+	if _, err := c.UpdateMaintenanceWindow(ctx, 1, *mw); err != nil {
+		t.Fatal(err)
+	}
+	assertRawBodyField(t, lastBody(), "repeatCron", `null`)
+	assertRawBodyField(t, lastBody(), "repeatInterval", `1`)
+	assertRawBodyField(t, lastBody(), "repeatUnit", `"WEEK"`)
+
+	c, lastBody = newRecordingServer(t, http.StatusOK, `{"id":1,"name":"TEST","repeatInterval":null,"repeatUnit":null,"repeatCron":null}`)
+	mw, err = c.GetMaintenanceWindow(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mw.RepeatCron != "" {
+		t.Errorf("get: want no cron expression, got %q", mw.RepeatCron)
+	}
+	if _, err := c.UpdateMaintenanceWindow(ctx, 1, *mw); err != nil {
+		t.Fatal(err)
+	}
+	assertRawBodyField(t, lastBody(), "repeatCron", `null`)
 }
