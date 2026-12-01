@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/checkly/checkly-go-sdk/v2"
+	"github.com/google/go-cmp/cmp"
 )
 
 // The API rejects an empty browsers list, and its create and update schemas
@@ -66,5 +67,93 @@ func TestPlaywrightCheckPayloadBrowsers(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// playwrightCheckCalls are the client calls that return a Playwright check.
+var playwrightCheckCalls = map[string]struct {
+	status int
+	call   func(checkly.Client, checkly.PlaywrightCheck) (*checkly.PlaywrightCheck, error)
+}{
+	"create": {
+		status: http.StatusCreated,
+		call: func(c checkly.Client, check checkly.PlaywrightCheck) (*checkly.PlaywrightCheck, error) {
+			return c.CreatePlaywrightCheck(context.Background(), check)
+		},
+	},
+	"update": {
+		status: http.StatusOK,
+		call: func(c checkly.Client, check checkly.PlaywrightCheck) (*checkly.PlaywrightCheck, error) {
+			return c.UpdatePlaywrightCheck(context.Background(), "id1", check)
+		},
+	},
+	"get": {
+		status: http.StatusOK,
+		call: func(c checkly.Client, _ checkly.PlaywrightCheck) (*checkly.PlaywrightCheck, error) {
+			return c.GetPlaywrightCheck(context.Background(), "id1")
+		},
+	},
+	"get any check": {
+		status: http.StatusOK,
+		call: func(c checkly.Client, _ checkly.PlaywrightCheck) (*checkly.PlaywrightCheck, error) {
+			check, err := c.GetCheck(context.Background(), "id1")
+			if err != nil {
+				return nil, err
+			}
+			return check.(*checkly.PlaywrightCheck), nil
+		},
+	},
+}
+
+func TestPlaywrightCheckDecodesResolvedEngineVersion(t *testing.T) {
+	t.Parallel()
+	release := "24.11.1"
+	responses := map[string]struct {
+		field string
+		want  *string
+	}{
+		"release": {field: `"resolvedEngineVersion":"24.11.1"`, want: &release},
+		"null":    {field: `"resolvedEngineVersion":null`},
+	}
+	for callName, c := range playwrightCheckCalls {
+		for responseName, r := range responses {
+			c, r := c, r
+			t.Run(callName+"/"+responseName, func(t *testing.T) {
+				t.Parallel()
+				client, _ := newRecordingServer(t, c.status, `{"id":"id1","checkType":"PLAYWRIGHT",`+r.field+`}`)
+				got, err := c.call(client, checkly.PlaywrightCheck{Name: "Playwright check"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !cmp.Equal(r.want, got.ResolvedEngineVersion) {
+					t.Error(cmp.Diff(r.want, got.ResolvedEngineVersion))
+				}
+			})
+		}
+	}
+}
+
+func TestPlaywrightCheckPayloadOmitsResolvedEngineVersion(t *testing.T) {
+	t.Parallel()
+	engine := checkly.PlaywrightEngineNode
+	version, release := "^24", "24.11.1"
+	check := checkly.PlaywrightCheck{
+		Name:                  "Playwright check",
+		Engine:                &engine,
+		EngineVersion:         &version,
+		ResolvedEngineVersion: &release,
+	}
+	for _, callName := range []string{"create", "update"} {
+		c := playwrightCheckCalls[callName]
+		t.Run(callName, func(t *testing.T) {
+			t.Parallel()
+			client, lastBody := newRecordingServer(t, c.status, `{"id":"id1","checkType":"PLAYWRIGHT"}`)
+			if _, err := c.call(client, check); err != nil {
+				t.Fatal(err)
+			}
+			body := lastBody()
+			assertRawBodyKeyAbsent(t, body, "resolvedEngineVersion")
+			assertRawBodyField(t, body, "engineVersion", `"^24"`)
+		})
 	}
 }
