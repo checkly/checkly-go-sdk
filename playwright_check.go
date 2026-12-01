@@ -89,9 +89,14 @@ type PlaywrightCheck struct {
 	WorkingDir     *string `json:"workingDir"`
 	// Engine is the JavaScript runtime that runs the tests, or nil.
 	Engine *PlaywrightEngine `json:"engine"`
-	// EngineVersion is the version of Engine, such as "24" for
-	// [PlaywrightEngineNode]. It must be nil when Engine is nil.
+	// EngineVersion is the version of Engine. With [PlaywrightEngineNode] it
+	// is any Node.js version or semver range, such as "24", "24.11.0" or
+	// ">=22". It must be nil when Engine is nil.
 	EngineVersion *string `json:"engineVersion"`
+	// ResolvedEngineVersion is the Node.js release a run of the check uses,
+	// such as "24.11.1". Only the API sets it, on every create and update. It
+	// is nil for [PlaywrightEngineBun].
+	ResolvedEngineVersion *string `json:"resolvedEngineVersion"`
 
 	CreatedAt time.Time `json:"created_at,omitempty"`
 	UpdatedAt time.Time `json:"updated_at,omitempty"`
@@ -101,10 +106,11 @@ func (*PlaywrightCheck) isCheck() {}
 
 type playwrightCheckPayload struct {
 	PlaywrightCheck
-	Type      CheckType  `json:"checkType"`
-	ID        *string    `json:"id,omitempty"`         // Skip, can't be changed.
-	CreatedAt *time.Time `json:"created_at,omitempty"` // Skip, can't be changed.
-	UpdatedAt *time.Time `json:"updated_at,omitempty"` // Skip, can't be changed.
+	Type                  CheckType  `json:"checkType"`
+	ID                    *string    `json:"id,omitempty"`                    // Skip, can't be changed.
+	CreatedAt             *time.Time `json:"created_at,omitempty"`            // Skip, can't be changed.
+	UpdatedAt             *time.Time `json:"updated_at,omitempty"`            // Skip, can't be changed.
+	ResolvedEngineVersion *string    `json:"resolvedEngineVersion,omitempty"` // Skip, set by the API.
 }
 
 func createPlaywrightCheckPayload(check PlaywrightCheck) playwrightCheckPayload {
