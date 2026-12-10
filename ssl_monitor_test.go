@@ -245,3 +245,47 @@ func TestSSLMonitorSerializesEmptyValues(t *testing.T) {
 		},
 	})
 }
+
+func TestSSLMonitorClientCertificateModePayload(t *testing.T) {
+	t.Parallel()
+	update := func(label string, mode checkly.SSLClientCertificateMode, validate func(*testing.T, []byte)) payloadCase {
+		monitor := testSSLMonitor
+		monitor.Request.SSLConfig.ClientCertificateMode = mode
+		return payloadCase{
+			name:     "UpdateSSLMonitor mode " + label,
+			method:   http.MethodPut,
+			url:      fmt.Sprintf("/v1/checks/ssl/%s?autoAssignAlerts=false", testSSLMonitor.ID),
+			status:   http.StatusOK,
+			fixture:  "UpdateSSLMonitor.json",
+			validate: validate,
+			call: func(ctx context.Context, c checkly.Client) error {
+				_, err := c.UpdateSSLMonitor(ctx, testSSLMonitor.ID, monitor)
+				return err
+			},
+		}
+	}
+	runPayloadCases(t, []payloadCase{
+		update("empty", "", func(t *testing.T, body []byte) {
+			assertRawBodyPathAbsent(t, body, "request", "sslConfig", "clientCertificateMode")
+		}),
+		update("none", checkly.SSLClientCertificateModeNone, func(t *testing.T, body []byte) {
+			assertRawBodyPath(t, body, `"none"`, "request", "sslConfig", "clientCertificateMode")
+		}),
+	})
+}
+
+func TestSSLMonitorClientCertificateModeNoneSurvivesGetThenUpdate(t *testing.T) {
+	t.Parallel()
+	c, lastBody := newRecordingServer(t, http.StatusOK, `{"id":"`+testSSLMonitor.ID+`","checkType":"SSL","name":"SSL Monitor #1",`+
+		`"request":{"sslConfig":{"hostname":"example.com","clientCertificateMode":"none"},"sslClientCertificateId":null}}`)
+	ctx := context.Background()
+	monitor, err := c.GetSSLMonitor(ctx, testSSLMonitor.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	monitor.Name = "renamed"
+	if _, err := c.UpdateSSLMonitor(ctx, monitor.ID, *monitor); err != nil {
+		t.Fatal(err)
+	}
+	assertRawBodyPath(t, lastBody(), `"none"`, "request", "sslConfig", "clientCertificateMode")
+}
