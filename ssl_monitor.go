@@ -87,8 +87,10 @@ func (*SSLMonitor) isCheck() {}
 type SSLRequest struct {
 	SSLConfig SSLConfig `json:"sslConfig"`
 	// SSLClientCertificateID is the ID of a [ClientCertificate]. It is
-	// required when SSLConfig.ClientCertificateMode is
-	// [SSLClientCertificateModeExplicit].
+	// optional when SSLConfig.ClientCertificateMode is
+	// [SSLClientCertificateModeAuto], required when it is
+	// [SSLClientCertificateModeExplicit] and must be nil when it is
+	// [SSLClientCertificateModeNone].
 	SSLClientCertificateID *string     `json:"sslClientCertificateId"`
 	Assertions             []Assertion `json:"assertions,omitempty"`
 }
@@ -100,10 +102,15 @@ type SSLClientCertificateMode string
 // SSL client certificate modes, the values of
 // [SSLConfig].ClientCertificateMode.
 const (
+	// SSLClientCertificateModeAuto presents the certificate in
+	// SSLRequest.SSLClientCertificateID if set, otherwise the account's
+	// certificate whose host matches the monitor's hostname.
 	SSLClientCertificateModeAuto SSLClientCertificateMode = "auto"
 	// SSLClientCertificateModeExplicit presents the certificate in
 	// SSLRequest.SSLClientCertificateID.
 	SSLClientCertificateModeExplicit SSLClientCertificateMode = "explicit"
+	// SSLClientCertificateModeNone presents no certificate.
+	SSLClientCertificateModeNone SSLClientCertificateMode = "none"
 )
 
 // TLSVersion is a TLS protocol version, in the Value of [SSLBaselineTLSRule].
@@ -150,8 +157,9 @@ type SSLConfig struct {
 	AlertDaysBeforeExpiry int `json:"alertDaysBeforeExpiry,omitempty"`
 	// SecurityBaseline nil means the API's default baseline, also on update.
 	SecurityBaseline *SecurityBaseline `json:"securityBaseline,omitempty"`
-	// With [SSLClientCertificateModeExplicit],
-	// SSLRequest.SSLClientCertificateID is required.
+	// An empty ClientCertificateMode means [SSLClientCertificateModeAuto],
+	// also on update, so set [SSLClientCertificateModeNone] on every write of
+	// a monitor that presents no certificate.
 	ClientCertificateMode SSLClientCertificateMode `json:"clientCertificateMode,omitempty"`
 }
 
