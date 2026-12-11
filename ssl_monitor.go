@@ -87,7 +87,7 @@ func (*SSLMonitor) isCheck() {}
 type SSLRequest struct {
 	SSLConfig SSLConfig `json:"sslConfig"`
 	// SSLClientCertificateID is the ID of a [ClientCertificate]. It is
-	// optional when SSLConfig.ClientCertificateMode is
+	// optional when SSLConfig.ClientCertificateMode is empty or
 	// [SSLClientCertificateModeAuto], required when it is
 	// [SSLClientCertificateModeExplicit] and must be nil when it is
 	// [SSLClientCertificateModeNone].
