@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -2865,6 +2866,16 @@ func TestSSLMonitorClientCertificateModeNone(t *testing.T) {
 	ctx := context.TODO()
 	client := setupClient(t)
 
+	certificate, err := client.CreateClientCertificate(ctx, integrationClientCertificate())
+	if err != nil {
+		t.Fatalf("failed to create client certificate: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := client.DeleteClientCertificate(ctx, certificate.ID); err != nil {
+			t.Logf("failed to delete client certificate %s: %v", certificate.ID, err)
+		}
+	})
+
 	pending := checkly.SSLMonitor{
 		Name:      "Client certificate mode none SSL monitor",
 		Frequency: 10,
@@ -2880,9 +2891,11 @@ func TestSSLMonitorClientCertificateModeNone(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create SSL monitor: %v", err)
 	}
-	defer func() {
-		_ = client.DeleteSSLMonitor(ctx, created.ID)
-	}()
+	t.Cleanup(func() {
+		if err := client.DeleteSSLMonitor(ctx, created.ID); err != nil {
+			t.Logf("failed to delete SSL monitor %s: %v", created.ID, err)
+		}
+	})
 
 	got, err := client.GetSSLMonitor(ctx, created.ID)
 	if err != nil {
@@ -2902,22 +2915,22 @@ func TestSSLMonitorClientCertificateModeNone(t *testing.T) {
 		t.Fatalf("failed to get SSL monitor: %v", err)
 	}
 	if got.Request.SSLConfig.ClientCertificateMode != "" {
-		t.Errorf("mode after update without a mode = %q, want none stored", got.Request.SSLConfig.ClientCertificateMode)
+		t.Errorf(`mode after update without a mode = %q, want "" (no mode stored, which means auto)`, got.Request.SSLConfig.ClientCertificateMode)
 	}
 
-	certificate, err := client.CreateClientCertificate(ctx, integrationClientCertificate())
-	if err != nil {
-		t.Fatalf("failed to create client certificate: %v", err)
-	}
-	defer func() {
-		_ = client.DeleteClientCertificate(ctx, certificate.ID)
-	}()
-
+	// The same certificate ID is accepted with auto, so a rejection with
+	// none is caused by the mode.
 	withID := pending
 	withID.Request.SSLClientCertificateID = &certificate.ID
+	withID.Request.SSLConfig.ClientCertificateMode = checkly.SSLClientCertificateModeAuto
+	if _, err := client.UpdateSSLMonitor(ctx, created.ID, withID); err != nil {
+		t.Fatalf("failed to update SSL monitor with auto and a certificate ID: %v", err)
+	}
+
+	withID.Request.SSLConfig.ClientCertificateMode = checkly.SSLClientCertificateModeNone
 	_, err = client.UpdateSSLMonitor(ctx, created.ID, withID)
 	var apiErr *checkly.APIError
-	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusBadRequest {
-		t.Errorf("update with none and a certificate ID: err = %v, want a 400", err)
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusBadRequest || !strings.Contains(err.Error(), "clientCertificateMode is none") {
+		t.Errorf("update with none and a certificate ID: err = %v, want a 400 about mode none", err)
 	}
 }
