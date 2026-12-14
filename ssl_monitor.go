@@ -158,9 +158,9 @@ type SSLConfig struct {
 	// SecurityBaseline nil means the API's default baseline, also on update.
 	SecurityBaseline *SecurityBaseline `json:"securityBaseline,omitempty"`
 	// An empty ClientCertificateMode means [SSLClientCertificateModeAuto],
-	// also on update, and is stored and read back as empty, so set
-	// [SSLClientCertificateModeNone] on every write of a monitor that
-	// presents no certificate.
+	// also on update, and an empty mode written through the API reads back
+	// as empty, so set [SSLClientCertificateModeNone] on every write of a
+	// monitor that presents no certificate.
 	ClientCertificateMode SSLClientCertificateMode `json:"clientCertificateMode,omitempty"`
 }
 
