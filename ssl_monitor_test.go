@@ -287,5 +287,7 @@ func TestSSLMonitorClientCertificateModeNoneSurvivesGetThenUpdate(t *testing.T) 
 	if _, err := c.UpdateSSLMonitor(ctx, monitor.ID, *monitor); err != nil {
 		t.Fatal(err)
 	}
-	assertRawBodyPath(t, lastBody(), `"none"`, "request", "sslConfig", "clientCertificateMode")
+	body := lastBody()
+	assertRawBodyPath(t, body, `"none"`, "request", "sslConfig", "clientCertificateMode")
+	assertRawBodyPath(t, body, "null", "request", "sslClientCertificateId")
 }

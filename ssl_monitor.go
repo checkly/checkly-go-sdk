@@ -96,7 +96,7 @@ type SSLRequest struct {
 }
 
 // SSLClientCertificateMode is how an SSL monitor picks the client
-// certificate it presents, in [SSLConfig].ClientCertificateMode.
+// certificate it presents, if any, in [SSLConfig].ClientCertificateMode.
 type SSLClientCertificateMode string
 
 // SSL client certificate modes, the values of
