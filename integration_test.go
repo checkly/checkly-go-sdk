@@ -1823,6 +1823,56 @@ func TestAPICheckSelfHealingFieldsIntegration(t *testing.T) {
 	}
 }
 
+// A cron schedule round-trips with its time zone in canonical case, and an
+// update switches the monitor to a period and back.
+func TestHeartbeatMonitorCronScheduleIntegration(t *testing.T) {
+	ctx := context.TODO()
+	client := setupClient(t)
+
+	cron := checkly.Heartbeat{Expression: "0  15 * * 1-5", Timezone: "europe/berlin", Grace: 30, GraceUnit: checkly.HeartbeatUnitMinutes}
+	pending := checkly.HeartbeatMonitor{
+		Name: "Foo cron heartbeat monitor",
+		AlertSettings: checkly.AlertSettings{
+			EscalationType:     checkly.EscalationTypeRunBased,
+			RunBasedEscalation: checkly.RunBasedEscalation{FailedRunThreshold: 1},
+		},
+		Heartbeat: cron,
+	}
+	created, err := client.CreateHeartbeatMonitor(ctx, pending)
+	if err != nil {
+		t.Fatalf("failed to create heartbeat monitor: %v", err)
+	}
+	defer func() {
+		_ = client.DeleteHeartbeatMonitor(ctx, created.ID)
+	}()
+
+	read, err := client.GetHeartbeatMonitor(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("failed to get heartbeat monitor: %v", err)
+	}
+	if hb := read.Heartbeat; hb.Expression != "0 15 * * 1-5" || hb.Timezone != "Europe/Berlin" || hb.Period != 0 || hb.PeriodUnit != "" {
+		t.Fatalf("expected the cron schedule without a period after create, got %+v", hb)
+	}
+
+	pending.Heartbeat = checkly.Heartbeat{Period: 1, PeriodUnit: checkly.HeartbeatUnitDays, Grace: 1, GraceUnit: checkly.HeartbeatUnitHours}
+	updated, err := client.UpdateHeartbeatMonitor(ctx, created.ID, pending)
+	if err != nil {
+		t.Fatalf("failed to switch the heartbeat monitor to a period: %v", err)
+	}
+	if hb := updated.Heartbeat; hb.Period != 1 || hb.PeriodUnit != checkly.HeartbeatUnitDays || hb.Expression != "" || hb.Timezone != "" {
+		t.Fatalf("expected the period without a cron schedule after update, got %+v", hb)
+	}
+
+	pending.Heartbeat = checkly.Heartbeat{Expression: "*/15 * * * *", Grace: 5, GraceUnit: checkly.HeartbeatUnitMinutes}
+	updated, err = client.UpdateHeartbeatMonitor(ctx, created.ID, pending)
+	if err != nil {
+		t.Fatalf("failed to switch the heartbeat monitor to a cron schedule: %v", err)
+	}
+	if hb := updated.Heartbeat; hb.Expression != "*/15 * * * *" || hb.Timezone != "UTC" || hb.Period != 0 {
+		t.Fatalf("expected the cron schedule in UTC after update, got %+v", hb)
+	}
+}
+
 // The proxy URL round-trips, and an update with an empty one removes it.
 func TestPrivateLocationProxyURLIntegration(t *testing.T) {
 	ctx := context.TODO()
