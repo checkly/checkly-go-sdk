@@ -59,14 +59,12 @@ const (
 // and PeriodUnit, or a cron Expression.
 type Heartbeat struct {
 	// Period is the interval expected between pings, from 30 seconds to 365
-	// days. It cannot be combined with Expression.
+	// days.
 	Period     int           `json:"period"`
 	PeriodUnit HeartbeatUnit `json:"periodUnit"`
 	// Expression is a five-field cron expression (minute, hour, day of
 	// month, month, day of week) read in Timezone, such as "0 15 * * 1-5":
-	// a ping is expected each time it matches. The day of month or the day
-	// of week must be "*", and Grace must be greater than 0. The API returns
-	// the expression with single spaces between its fields.
+	// a ping is expected each time it matches.
 	Expression string `json:"expression"`
 	// Timezone is the IANA time zone that Expression is read in, and is
 	// taken only with Expression. Empty means UTC, also on update.
