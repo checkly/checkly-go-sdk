@@ -2,6 +2,7 @@ package checkly
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"time"
@@ -146,7 +147,8 @@ type GRPCConfig struct {
 	// Metadata holds at most 50 entries, with keys unique regardless of
 	// case.
 	Metadata []GRPCMetadata `json:"metadata,omitempty"`
-	// The fields from Encoding to Message are for [GRPCModeBehavior] only.
+	// The fields from Encoding to StreamTermination are for [GRPCModeBehavior]
+	// only.
 	//
 	// An update with an empty Encoding keeps the stored encoding, so set
 	// [GRPCEncodingProtobuf] explicitly to switch a [GRPCEncodingFlatbuffers]
@@ -171,10 +173,20 @@ type GRPCConfig struct {
 	// BfbsContent is the base64-encoded binary FlatBuffers schema, required
 	// with [GRPCEncodingFlatbuffers]. An update with an empty Encoding ignores
 	// BfbsContent and keeps the stored schema.
-	BfbsContent string `json:"bfbsContent,omitempty"`
-	Message     string `json:"message,omitempty"`
+	BfbsContent       string                 `json:"bfbsContent,omitempty"`
+	Message           string                 `json:"message,omitempty"`
+	Messages          []json.RawMessage      `json:"messages,omitempty"`
+	StreamTermination *GRPCStreamTermination `json:"streamTermination,omitempty"`
 	// Service is for [GRPCModeHealth] only.
 	Service string `json:"service,omitempty"`
+}
+
+// GRPCStreamTermination completes observation after a duration or received-message
+// count. When both are specified, the first reached wins. Request.Timeout remains
+// an independent failure deadline. Applicable to server and bidi streams only.
+type GRPCStreamTermination struct {
+	DurationSeconds float64 `json:"durationSeconds,omitempty"`
+	MaxMessages     int     `json:"maxMessages,omitempty"`
 }
 
 // GRPCMetadata is a metadata entry in [GRPCConfig].

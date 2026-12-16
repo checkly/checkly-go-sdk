@@ -104,20 +104,24 @@ type GRPCCheckResult struct {
 
 // GRPCCheckResponse is the detailed response of a gRPC monitor run.
 type GRPCCheckResponse struct {
-	GRPCMode          string                 `json:"grpcMode,omitempty"`
-	Host              string                 `json:"host,omitempty"`
-	ResolvedIP        string                 `json:"resolvedIp,omitempty"`
-	Port              int                    `json:"port,omitempty"`
-	GRPCMethod        string                 `json:"grpcMethod,omitempty"`
-	ResponseMessage   string                 `json:"responseMessage,omitempty"`
-	GRPCStatusCode    int                    `json:"grpcStatusCode,omitempty"`
-	GRPCStatusMessage string                 `json:"grpcStatusMessage,omitempty"`
-	HealthStatus      *int                   `json:"healthStatus,omitempty"`
-	HealthStatusLabel string                 `json:"healthStatusLabel,omitempty"`
-	Metadata          []GRPCMetadata         `json:"metadata,omitempty"`
-	DiscoveredMethods []string               `json:"discoveredMethods,omitempty"`
-	RequestError      string                 `json:"requestError,omitempty"`
-	TimingPhases      map[string]interface{} `json:"timingPhases,omitempty"`
+	MessageCount            *int                   `json:"messageCount,omitempty"`
+	SentMessageCount        *int                   `json:"sentMessageCount,omitempty"`
+	StreamTruncated         bool                   `json:"streamTruncated,omitempty"`
+	StreamTerminationReason string                 `json:"streamTerminationReason,omitempty"`
+	GRPCMode                string                 `json:"grpcMode,omitempty"`
+	Host                    string                 `json:"host,omitempty"`
+	ResolvedIP              string                 `json:"resolvedIp,omitempty"`
+	Port                    int                    `json:"port,omitempty"`
+	GRPCMethod              string                 `json:"grpcMethod,omitempty"`
+	ResponseMessage         string                 `json:"responseMessage,omitempty"`
+	GRPCStatusCode          int                    `json:"grpcStatusCode,omitempty"`
+	GRPCStatusMessage       string                 `json:"grpcStatusMessage,omitempty"`
+	HealthStatus            *int                   `json:"healthStatus,omitempty"`
+	HealthStatusLabel       string                 `json:"healthStatusLabel,omitempty"`
+	Metadata                []GRPCMetadata         `json:"metadata,omitempty"`
+	DiscoveredMethods       []string               `json:"discoveredMethods,omitempty"`
+	RequestError            string                 `json:"requestError,omitempty"`
+	TimingPhases            map[string]interface{} `json:"timingPhases,omitempty"`
 }
 
 // SSLCheckResult holds the diagnostics of an SSL monitor run.
