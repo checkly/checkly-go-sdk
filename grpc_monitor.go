@@ -232,16 +232,18 @@ type grpcUpdateRequestPayload struct {
 }
 
 // grpcConfigPayload sends empty metadata as an empty list, and always sends
-// the free-text field of the configured mode, even when it is empty: the
-// update endpoint keeps the stored value of an omitted field, so an empty
-// value would otherwise never clear the old one. The free-text field of the
-// other mode stays omitted, as the API discards it anyway.
+// the free-text field of the configured mode, even when it is empty, and in
+// BEHAVIOR mode the stream termination, as null when it is nil: the update
+// endpoint keeps the stored value of an omitted field, so an empty value
+// would otherwise never clear the old one. The fields of the other mode stay
+// omitted, as the API discards them anyway.
 type grpcConfigPayload struct {
 	GRPCConfig
-	Metadata     []GRPCMetadata `json:"metadata"`
-	Message      *string        `json:"message,omitempty"`
-	Service      *string        `json:"service,omitempty"`
-	ProtoContent *string        `json:"protoContent,omitempty"`
+	Metadata          []GRPCMetadata          `json:"metadata"`
+	Message           *string                 `json:"message,omitempty"`
+	Service           *string                 `json:"service,omitempty"`
+	ProtoContent      *string                 `json:"protoContent,omitempty"`
+	StreamTermination **GRPCStreamTermination `json:"streamTermination,omitempty"`
 }
 
 func createGRPCConfigPayload(config GRPCConfig) grpcConfigPayload {
@@ -260,6 +262,7 @@ func createGRPCConfigPayload(config GRPCConfig) grpcConfigPayload {
 		payload.Service = &config.Service
 	} else {
 		payload.Message = &config.Message
+		payload.StreamTermination = &config.StreamTermination
 		// An empty proto content is sent only with an explicit REFLECTION
 		// service definition. The API validates the content against the
 		// definition in the request alone, treating an omitted one as
