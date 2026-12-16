@@ -2,6 +2,7 @@ package checkly
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"time"
@@ -54,18 +55,47 @@ const (
 	HeartbeatUnitDays    HeartbeatUnit = "days"
 )
 
-// Heartbeat is the ping schedule of a [HeartbeatMonitor].
+// Heartbeat is the ping schedule of a [HeartbeatMonitor]: either a Period
+// and PeriodUnit, or a cron Expression.
 type Heartbeat struct {
 	// Period is the interval expected between pings, from 30 seconds to 365
 	// days.
 	Period     int           `json:"period"`
 	PeriodUnit HeartbeatUnit `json:"periodUnit"`
-	// Grace is added to the period, and must be less than 365 days.
+	// Expression is a five-field cron expression (minute, hour, day of
+	// month, month, day of week) read in Timezone, such as "0 15 * * 1-5":
+	// a ping is expected each time it matches.
+	Expression string `json:"expression"`
+	// Timezone is the IANA time zone that Expression is read in, and is
+	// taken only with Expression. Empty means UTC, also on update.
+	Timezone string `json:"timezone"`
+	// Grace is added to the period or to each match of Expression, and must
+	// be less than 365 days.
 	Grace     int           `json:"grace"`
 	GraceUnit HeartbeatUnit `json:"graceUnit"`
 	// PingToken is the UUID that the ping URL is built from. An update with
 	// an empty PingToken keeps the stored token.
 	PingToken string `json:"pingToken"`
+}
+
+// MarshalJSON sends every field. The fields of the schedule that is not in
+// use are sent as null, as the API refuses a period next to an expression.
+// Fields declared here shadow the embedded ones of the same JSON name.
+func (h Heartbeat) MarshalJSON() ([]byte, error) {
+	type alias Heartbeat
+	return json.Marshal(struct {
+		alias
+		Period     *int           `json:"period"`
+		PeriodUnit *HeartbeatUnit `json:"periodUnit"`
+		Expression *string        `json:"expression"`
+		Timezone   *string        `json:"timezone"`
+	}{
+		alias:      alias(h),
+		Period:     nullIfZero(h.Period),
+		PeriodUnit: nullIfZero(h.PeriodUnit),
+		Expression: nullIfZero(h.Expression),
+		Timezone:   nullIfZero(h.Timezone),
+	})
 }
 
 type heartbeatMonitorPayload struct {

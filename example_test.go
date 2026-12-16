@@ -181,6 +181,10 @@ func ExampleClient_GetCheck() {
 	case *checkly.APICheck:
 		fmt.Printf("API check %q requests %s\n", c.Name, c.Request.URL)
 	case *checkly.HeartbeatMonitor:
+		if c.Heartbeat.Expression != "" {
+			fmt.Printf("heartbeat monitor %q expects a ping at %q in %s\n", c.Name, c.Heartbeat.Expression, c.Heartbeat.Timezone)
+			break
+		}
 		fmt.Printf("heartbeat monitor %q expects a ping every %d %s\n", c.Name, c.Heartbeat.Period, c.Heartbeat.PeriodUnit)
 	default:
 		fmt.Printf("another check type: %T\n", check)
