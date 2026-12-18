@@ -173,20 +173,38 @@ type GRPCConfig struct {
 	// BfbsContent is the base64-encoded binary FlatBuffers schema, required
 	// with [GRPCEncodingFlatbuffers]. An update with an empty Encoding ignores
 	// BfbsContent and keeps the stored schema.
-	BfbsContent       string                 `json:"bfbsContent,omitempty"`
-	Message           string                 `json:"message,omitempty"`
-	Messages          []json.RawMessage      `json:"messages,omitempty"`
+	BfbsContent string `json:"bfbsContent,omitempty"`
+	// Message is the JSON request message of a unary or server streaming
+	// method, at most 64 KiB. The API rejects a non-empty Message together
+	// with Messages.
+	Message string `json:"message,omitempty"`
+	// Messages is the ordered sequence of JSON request messages that a client
+	// or bidirectional streaming method is sent, one message per element:
+	// from 1 to 100 messages, at most 64 KiB in all. Checkly sends each
+	// message once, then closes its side of the stream. The API does not keep
+	// the order of the keys in an object. Writing Messages clears the stored
+	// Message, and writing a monitor without Messages clears the stored
+	// sequence.
+	Messages []json.RawMessage `json:"messages,omitempty"`
+	// StreamTermination limits how long a server or bidirectional stream is
+	// read. Writing a monitor without it removes the stored limits.
 	StreamTermination *GRPCStreamTermination `json:"streamTermination,omitempty"`
 	// Service is for [GRPCModeHealth] only.
 	Service string `json:"service,omitempty"`
 }
 
-// GRPCStreamTermination completes observation after a duration or received-message
-// count. When both are specified, the first reached wins. Request.Timeout remains
-// an independent failure deadline. Applicable to server and bidi streams only.
+// GRPCStreamTermination ends the reading of a server or bidirectional stream
+// after a duration, a number of received messages, or whichever of the two
+// comes first. The API requires at least one of them. A run that stops at a
+// limit passes, unless its assertions fail, and reports gRPC status
+// CANCELLED. [GRPCRequest] Timeout still fails a run that reaches it, and the
+// time spent reading counts as response time.
 type GRPCStreamTermination struct {
+	// DurationSeconds is greater than 0, at most 180 and less than the
+	// request timeout. Zero means no duration limit.
 	DurationSeconds float64 `json:"durationSeconds,omitempty"`
-	MaxMessages     int     `json:"maxMessages,omitempty"`
+	// MaxMessages is from 1 to 10,000. Zero means no message limit.
+	MaxMessages int `json:"maxMessages,omitempty"`
 }
 
 // GRPCMetadata is a metadata entry in [GRPCConfig].
@@ -233,16 +251,17 @@ type grpcUpdateRequestPayload struct {
 
 // grpcConfigPayload sends empty metadata as an empty list, and always sends
 // the free-text field of the configured mode, even when it is empty, and in
-// BEHAVIOR mode the stream termination, as null when it is nil: the update
-// endpoint keeps the stored value of an omitted field, so an empty value
-// would otherwise never clear the old one. The fields of the other mode stay
-// omitted, as the API discards them anyway.
+// BEHAVIOR mode the message sequence and the stream termination, as null when
+// they are empty: the update endpoint keeps the stored value of an omitted
+// field, so an empty value would otherwise never clear the old one. The
+// fields of the other mode stay omitted, as the API discards them anyway.
 type grpcConfigPayload struct {
 	GRPCConfig
 	Metadata          []GRPCMetadata          `json:"metadata"`
 	Message           *string                 `json:"message,omitempty"`
 	Service           *string                 `json:"service,omitempty"`
 	ProtoContent      *string                 `json:"protoContent,omitempty"`
+	Messages          *[]json.RawMessage      `json:"messages,omitempty"`
 	StreamTermination **GRPCStreamTermination `json:"streamTermination,omitempty"`
 }
 
@@ -262,6 +281,13 @@ func createGRPCConfigPayload(config GRPCConfig) grpcConfigPayload {
 		payload.Service = &config.Service
 	} else {
 		payload.Message = &config.Message
+		// An empty sequence is sent as null, as the API requires at least
+		// one message.
+		messages := config.Messages
+		if len(messages) == 0 {
+			messages = nil
+		}
+		payload.Messages = &messages
 		payload.StreamTermination = &config.StreamTermination
 		// An empty proto content is sent only with an explicit REFLECTION
 		// service definition. The API validates the content against the
