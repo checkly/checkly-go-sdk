@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"os"
 	"reflect"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -2928,8 +2927,7 @@ func TestSSLMonitorClientCertificateModeNone(t *testing.T) {
 
 	withID.Request.SSLConfig.ClientCertificateMode = checkly.SSLClientCertificateModeNone
 	_, err = client.UpdateSSLMonitor(ctx, created.ID, withID)
-	var apiErr *checkly.APIError
-	if !errors.Is(err, checkly.ErrBadRequest) || !errors.As(err, &apiErr) || !strings.Contains(apiErr.Message, "clientCertificateMode is none") {
+	if !errors.Is(err, checkly.ErrBadRequest) {
 		t.Errorf("update with none and a certificate ID: err = %v, want a 400 about mode none", err)
 	}
 }

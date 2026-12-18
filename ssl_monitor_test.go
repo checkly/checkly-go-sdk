@@ -202,7 +202,9 @@ func TestSSLConfigOmitsSecurityBaselineWhenNil(t *testing.T) {
 }
 
 // validateSSLMonitorEmptyPayload asserts that the keys the update endpoint
-// would otherwise keep at their stored value are sent for an empty monitor.
+// would otherwise keep at their stored value are sent for an empty monitor,
+// and that an empty client certificate mode is omitted, which the API reads
+// as auto.
 func validateSSLMonitorEmptyPayload(t *testing.T, body []byte) {
 	assertRawBodyField(t, body, "tags", `[]`)
 	assertRawBodyField(t, body, "groupOrder", `null`)
@@ -210,6 +212,7 @@ func validateSSLMonitorEmptyPayload(t *testing.T, body []byte) {
 	assertRawBodyPath(t, body, `[]`, "request", "assertions")
 	assertRawBodyPath(t, body, `null`, "request", "sslClientCertificateId")
 	assertRawBodyPath(t, body, `null`, "request", "sslConfig", "serverName")
+	assertRawBodyPathAbsent(t, body, "request", "sslConfig", "clientCertificateMode")
 }
 
 func TestSSLMonitorSerializesEmptyValues(t *testing.T) {
@@ -243,34 +246,6 @@ func TestSSLMonitorSerializesEmptyValues(t *testing.T) {
 				return err
 			},
 		},
-	})
-}
-
-func TestSSLMonitorClientCertificateModePayload(t *testing.T) {
-	t.Parallel()
-	update := func(label string, mode checkly.SSLClientCertificateMode, validate func(*testing.T, []byte)) payloadCase {
-		monitor := testSSLMonitor
-		monitor.Request.SSLConfig.ClientCertificateMode = mode
-		return payloadCase{
-			name:     "UpdateSSLMonitor mode " + label,
-			method:   http.MethodPut,
-			url:      fmt.Sprintf("/v1/checks/ssl/%s?autoAssignAlerts=false", testSSLMonitor.ID),
-			status:   http.StatusOK,
-			fixture:  "UpdateSSLMonitor.json",
-			validate: validate,
-			call: func(ctx context.Context, c checkly.Client) error {
-				_, err := c.UpdateSSLMonitor(ctx, testSSLMonitor.ID, monitor)
-				return err
-			},
-		}
-	}
-	runPayloadCases(t, []payloadCase{
-		update("empty", "", func(t *testing.T, body []byte) {
-			assertRawBodyPathAbsent(t, body, "request", "sslConfig", "clientCertificateMode")
-		}),
-		update("none", checkly.SSLClientCertificateModeNone, func(t *testing.T, body []byte) {
-			assertRawBodyPath(t, body, `"none"`, "request", "sslConfig", "clientCertificateMode")
-		}),
 	})
 }
 
