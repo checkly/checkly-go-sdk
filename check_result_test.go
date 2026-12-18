@@ -132,6 +132,24 @@ func TestGetGRPCCheckResult(t *testing.T) {
 	}
 }
 
+func TestGRPCCheckResponseStreamingFields(t *testing.T) {
+	t.Parallel()
+	var response checkly.GRPCCheckResponse
+	body := `{"messageCount":0,"sentMessageCount":2,"streamTruncated":true,"grpcStatusCode":1,"streamTerminationReason":"duration"}`
+	if err := json.Unmarshal([]byte(body), &response); err != nil {
+		t.Fatal(err)
+	}
+	if response.MessageCount == nil || *response.MessageCount != 0 {
+		t.Errorf("MessageCount = %v, want 0", response.MessageCount)
+	}
+	if response.SentMessageCount == nil || *response.SentMessageCount != 2 {
+		t.Errorf("SentMessageCount = %v, want 2", response.SentMessageCount)
+	}
+	if !response.StreamTruncated || response.StreamTerminationReason != "duration" {
+		t.Errorf("StreamTruncated = %v, StreamTerminationReason = %q, want true and duration", response.StreamTruncated, response.StreamTerminationReason)
+	}
+}
+
 func TestGetSSLCheckResult(t *testing.T) {
 	t.Parallel()
 	resultID := "33333333-3333-3333-3333-333333333333"

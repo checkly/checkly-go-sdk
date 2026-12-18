@@ -247,6 +247,27 @@ func TestGRPCConfigFlatBuffersRoundTrip(t *testing.T) {
 	}
 }
 
+func TestGRPCConfigStreamingRoundTrip(t *testing.T) {
+	t.Parallel()
+	cfg := checkly.GRPCConfig{
+		Mode:              checkly.GRPCModeBehavior,
+		Method:            "example.Chat/Exchange",
+		Messages:          []json.RawMessage{json.RawMessage(`{"name":"first"}`), json.RawMessage(`{"name":"second"}`)},
+		StreamTermination: &checkly.GRPCStreamTermination{DurationSeconds: 10.5, MaxMessages: 5},
+	}
+	data, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got checkly.GRPCConfig
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(cfg, got); diff != "" {
+		t.Errorf("streaming configuration changed in a round trip (-want +got):\n%s", diff)
+	}
+}
+
 // validateGRPCMonitorEmptyPayload asserts that the keys the update endpoint
 // would otherwise keep at their stored value are sent for an empty monitor,
 // on create and update alike, and that an empty mode is sent as BEHAVIOR.
