@@ -1,6 +1,9 @@
 package checkly
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 // TestGRPCPayloadSendsEmptyValues asserts the gRPC payload sends empty values
 // that clear the stored ones: the update endpoint keeps the stored value of an
@@ -100,6 +103,50 @@ func TestGRPCConfigPayloadModeAndProtoContent(t *testing.T) {
 				}
 			} else if !ok || got != test.protoContent {
 				t.Errorf("protoContent = %v (present %v), want %v", got, ok, test.protoContent)
+			}
+		})
+	}
+}
+
+// TestGRPCConfigPayloadStreaming asserts the payload clears removed
+// streaming settings: in BEHAVIOR mode, nil or empty Messages and a nil
+// StreamTermination are sent as null. Create and update share this payload.
+func TestGRPCConfigPayloadStreaming(t *testing.T) {
+	t.Parallel()
+	messages := []json.RawMessage{json.RawMessage(`{"name":"first"}`), json.RawMessage(`{"name":"second"}`)}
+	limits := &GRPCStreamTermination{DurationSeconds: 10.5, MaxMessages: 5}
+	// want holds the raw JSON of each key; "" means the key is absent.
+	tests := []struct {
+		name   string
+		config GRPCConfig
+		want   map[string]string
+	}{
+		{name: "both set", config: GRPCConfig{Mode: "BEHAVIOR", Method: "a.B/C", Messages: messages, StreamTermination: limits}, want: map[string]string{"messages": `[{"name":"first"},{"name":"second"}]`, "streamTermination": `{"durationSeconds":10.5,"maxMessages":5}`, "message": `""`}},
+		{name: "limits removed", config: GRPCConfig{Mode: "BEHAVIOR", Method: "a.B/C", Messages: messages}, want: map[string]string{"messages": `[{"name":"first"},{"name":"second"}]`, "streamTermination": "null", "message": `""`}},
+		{name: "messages removed", config: GRPCConfig{Mode: "BEHAVIOR", Method: "a.B/C", StreamTermination: limits}, want: map[string]string{"messages": "null", "streamTermination": `{"durationSeconds":10.5,"maxMessages":5}`, "message": `""`}},
+		{name: "messages empty", config: GRPCConfig{Mode: "BEHAVIOR", Method: "a.B/C", Messages: []json.RawMessage{}}, want: map[string]string{"messages": "null", "streamTermination": "null", "message": `""`}},
+		{name: "both removed, empty mode", config: GRPCConfig{Method: "a.B/C", Message: `{"name":"single"}`}, want: map[string]string{"messages": "null", "streamTermination": "null", "message": `"{\"name\":\"single\"}"`}},
+		{name: "health", config: GRPCConfig{Mode: "HEALTH", Service: "example.Chat"}, want: map[string]string{"messages": "", "streamTermination": "", "message": ""}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			data, err := json.Marshal(createGRPCConfigPayload(test.config))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var config map[string]json.RawMessage
+			if err := json.Unmarshal(data, &config); err != nil {
+				t.Fatal(err)
+			}
+			for key, want := range test.want {
+				got, ok := config[key]
+				if want == "" {
+					if ok {
+						t.Errorf("%s must be omitted, got %s", key, got)
+					}
+				} else if !ok || string(got) != want {
+					t.Errorf("%s = %s (present %v), want %s", key, got, ok, want)
+				}
 			}
 		})
 	}

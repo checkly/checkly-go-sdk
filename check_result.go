@@ -118,6 +118,19 @@ type GRPCCheckResponse struct {
 	DiscoveredMethods []string               `json:"discoveredMethods,omitempty"`
 	RequestError      string                 `json:"requestError,omitempty"`
 	TimingPhases      map[string]interface{} `json:"timingPhases,omitempty"`
+	// MessageCount and SentMessageCount are the numbers of messages a
+	// streaming call received and sent. They are nil for a unary call.
+	MessageCount     *int `json:"messageCount,omitempty"`
+	SentMessageCount *int `json:"sentMessageCount,omitempty"`
+	// StreamTruncated is set when Checkly stopped reading a stream because the
+	// received messages reached its size limit. Assertions see the messages
+	// received until then.
+	StreamTruncated bool `json:"streamTruncated,omitempty"`
+	// StreamTerminationReason says why a stream stopped being read: "server"
+	// when the server closed it, "duration" or "message-count" at a
+	// [GRPCStreamTermination] limit, "receive-limit" at the size limit, and
+	// "error" on a failure.
+	StreamTerminationReason string `json:"streamTerminationReason,omitempty"`
 }
 
 // SSLCheckResult holds the diagnostics of an SSL monitor run.
