@@ -104,24 +104,33 @@ type GRPCCheckResult struct {
 
 // GRPCCheckResponse is the detailed response of a gRPC monitor run.
 type GRPCCheckResponse struct {
-	MessageCount            *int                   `json:"messageCount,omitempty"`
-	SentMessageCount        *int                   `json:"sentMessageCount,omitempty"`
-	StreamTruncated         bool                   `json:"streamTruncated,omitempty"`
-	StreamTerminationReason string                 `json:"streamTerminationReason,omitempty"`
-	GRPCMode                string                 `json:"grpcMode,omitempty"`
-	Host                    string                 `json:"host,omitempty"`
-	ResolvedIP              string                 `json:"resolvedIp,omitempty"`
-	Port                    int                    `json:"port,omitempty"`
-	GRPCMethod              string                 `json:"grpcMethod,omitempty"`
-	ResponseMessage         string                 `json:"responseMessage,omitempty"`
-	GRPCStatusCode          int                    `json:"grpcStatusCode,omitempty"`
-	GRPCStatusMessage       string                 `json:"grpcStatusMessage,omitempty"`
-	HealthStatus            *int                   `json:"healthStatus,omitempty"`
-	HealthStatusLabel       string                 `json:"healthStatusLabel,omitempty"`
-	Metadata                []GRPCMetadata         `json:"metadata,omitempty"`
-	DiscoveredMethods       []string               `json:"discoveredMethods,omitempty"`
-	RequestError            string                 `json:"requestError,omitempty"`
-	TimingPhases            map[string]interface{} `json:"timingPhases,omitempty"`
+	GRPCMode          string                 `json:"grpcMode,omitempty"`
+	Host              string                 `json:"host,omitempty"`
+	ResolvedIP        string                 `json:"resolvedIp,omitempty"`
+	Port              int                    `json:"port,omitempty"`
+	GRPCMethod        string                 `json:"grpcMethod,omitempty"`
+	ResponseMessage   string                 `json:"responseMessage,omitempty"`
+	GRPCStatusCode    int                    `json:"grpcStatusCode,omitempty"`
+	GRPCStatusMessage string                 `json:"grpcStatusMessage,omitempty"`
+	HealthStatus      *int                   `json:"healthStatus,omitempty"`
+	HealthStatusLabel string                 `json:"healthStatusLabel,omitempty"`
+	Metadata          []GRPCMetadata         `json:"metadata,omitempty"`
+	DiscoveredMethods []string               `json:"discoveredMethods,omitempty"`
+	RequestError      string                 `json:"requestError,omitempty"`
+	TimingPhases      map[string]interface{} `json:"timingPhases,omitempty"`
+	// MessageCount and SentMessageCount are the numbers of messages a
+	// streaming call received and sent. They are nil for a unary call.
+	MessageCount     *int `json:"messageCount,omitempty"`
+	SentMessageCount *int `json:"sentMessageCount,omitempty"`
+	// StreamTruncated is set when Checkly stopped reading a stream because the
+	// received messages reached its size limit. Assertions see the messages
+	// received until then.
+	StreamTruncated bool `json:"streamTruncated,omitempty"`
+	// StreamTerminationReason says why a stream stopped being read: "server"
+	// when the server closed it, "duration" or "message-count" at a
+	// [GRPCStreamTermination] limit, "receive-limit" at the size limit, and
+	// "error" on a failure.
+	StreamTerminationReason string `json:"streamTerminationReason,omitempty"`
 }
 
 // SSLCheckResult holds the diagnostics of an SSL monitor run.
