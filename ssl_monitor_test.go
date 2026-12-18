@@ -202,7 +202,9 @@ func TestSSLConfigOmitsSecurityBaselineWhenNil(t *testing.T) {
 }
 
 // validateSSLMonitorEmptyPayload asserts that the keys the update endpoint
-// would otherwise keep at their stored value are sent for an empty monitor.
+// would otherwise keep at their stored value are sent for an empty monitor,
+// and that an empty client certificate mode is omitted, which the API reads
+// as auto.
 func validateSSLMonitorEmptyPayload(t *testing.T, body []byte) {
 	assertRawBodyField(t, body, "tags", `[]`)
 	assertRawBodyField(t, body, "groupOrder", `null`)
@@ -210,6 +212,7 @@ func validateSSLMonitorEmptyPayload(t *testing.T, body []byte) {
 	assertRawBodyPath(t, body, `[]`, "request", "assertions")
 	assertRawBodyPath(t, body, `null`, "request", "sslClientCertificateId")
 	assertRawBodyPath(t, body, `null`, "request", "sslConfig", "serverName")
+	assertRawBodyPathAbsent(t, body, "request", "sslConfig", "clientCertificateMode")
 }
 
 func TestSSLMonitorSerializesEmptyValues(t *testing.T) {
@@ -244,4 +247,22 @@ func TestSSLMonitorSerializesEmptyValues(t *testing.T) {
 			},
 		},
 	})
+}
+
+func TestSSLMonitorClientCertificateModeNoneSurvivesGetThenUpdate(t *testing.T) {
+	t.Parallel()
+	c, lastBody := newRecordingServer(t, http.StatusOK, `{"id":"`+testSSLMonitor.ID+`","checkType":"SSL","name":"SSL Monitor #1",`+
+		`"request":{"sslConfig":{"hostname":"example.com","clientCertificateMode":"none"},"sslClientCertificateId":null}}`)
+	ctx := context.Background()
+	monitor, err := c.GetSSLMonitor(ctx, testSSLMonitor.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	monitor.Name = "renamed"
+	if _, err := c.UpdateSSLMonitor(ctx, monitor.ID, *monitor); err != nil {
+		t.Fatal(err)
+	}
+	body := lastBody()
+	assertRawBodyPath(t, body, `"none"`, "request", "sslConfig", "clientCertificateMode")
+	assertRawBodyPath(t, body, "null", "request", "sslClientCertificateId")
 }

@@ -122,6 +122,7 @@ func TestEnumWireValues(t *testing.T) {
 
 		{string(checkly.SSLClientCertificateModeAuto), "auto"},
 		{string(checkly.SSLClientCertificateModeExplicit), "explicit"},
+		{string(checkly.SSLClientCertificateModeNone), "none"},
 
 		{string(checkly.TLSVersion12), "TLS1.2"},
 		{string(checkly.TLSVersion13), "TLS1.3"},
