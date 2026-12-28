@@ -399,6 +399,54 @@ func TestAPIErrorFields(t *testing.T) {
 	}
 }
 
+// TestAPIErrorPlanLimits checks that a 402 names the plan rules that refused
+// the request without changing the error text, and that a body without them,
+// or with another shape, still gives the message.
+func TestAPIErrorPlanLimits(t *testing.T) {
+	t.Parallel()
+	const message = `"statusCode":402,"error":"Payment Required","message":"Not on your plan."`
+	tests := []struct {
+		name string
+		body string
+		want []checkly.PlanLimit
+	}{
+		{
+			name: "location rule",
+			body: `{` + message + `,"validationErrors":[{"name":"Home","rule":"run-location","reason":"Not on your plan.","deniedLocations":["eu-west-1"],"allowedLocations":["eu-central-1","us-east-1"],"maxLocations":3}]}`,
+			want: []checkly.PlanLimit{{
+				Rule:             checkly.PlanRuleRunLocation,
+				Reason:           "Not on your plan.",
+				DeniedLocations:  []string{"eu-west-1"},
+				AllowedLocations: []string{"eu-central-1", "us-east-1"},
+				MaxLocations:     3,
+			}},
+		},
+		{
+			name: "rule without details",
+			body: `{` + message + `,"validationErrors":[{"id":"abc","rule":"uptime-retry-strategy","reason":"Not on your plan."}]}`,
+			want: []checkly.PlanLimit{{Rule: checkly.PlanRuleUptimeRetryStrategy, Reason: "Not on your plan."}},
+		},
+		{name: "no rules", body: `{` + message + `}`},
+		{name: "another shape", body: `{` + message + `,"validationErrors":["run-location"]}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := newErrorServer(t, errorReply{status: 402, body: tt.body})
+			_, err := client.GetCheck(context.Background(), "abc")
+			var apiErr *checkly.APIError
+			if !errors.As(err, &apiErr) {
+				t.Fatalf("got error %v (%T), want an *APIError", err, err)
+			}
+			if !reflect.DeepEqual(apiErr.PlanLimits, tt.want) {
+				t.Errorf("got PlanLimits %#v, want %#v", apiErr.PlanLimits, tt.want)
+			}
+			if want := "GET /v1/checks/abc: 402 Payment Required: Not on your plan."; err.Error() != want {
+				t.Errorf("got error text %q, want %q", err.Error(), want)
+			}
+		})
+	}
+}
+
 // TestSlackIntegrationNotConnectedError checks that a response with either
 // name of the code is a SlackIntegrationNotConnectedError, which errors.As
 // also finds as its *APIError with the response's details.
