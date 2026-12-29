@@ -44,7 +44,8 @@ var (
 	// passed to WithAuth. Such an error also matches ErrForbidden.
 	ErrAccountNotAccessible = errors.New("account not accessible")
 	// ErrPlanLimit matches a 402 response: the action exceeds the account's
-	// plan.
+	// plan. [APIError].PlanLimits lists the plan rules that refused it, if
+	// the API names them.
 	ErrPlanLimit = errors.New("plan limit reached")
 	// ErrConflict matches a 409 response, such as creating a resource that
 	// already exists.
@@ -347,6 +348,13 @@ type APIError struct {
 	// possibly empty, when the body has a validation block, and that is
 	// what [ErrValidation] matches.
 	Details []string
+	// PlanLimits lists the plan rules that refused the request, from the
+	// validationErrors field of a 402 response, which the API sends when a
+	// setting such as the frequency or a location is not part of the
+	// account's plan. It is empty when the account reached a quantity limit,
+	// such as its number of uptime monitors, and for versions of the API
+	// that don't name the rule.
+	PlanLimits []PlanLimit
 	// RetryAfter is how long the server asked the client to wait before
 	// retrying a rate-limited (429) request, if it said so in a Retry-After
 	// or X-RateLimit-Reset header. It is the server's value, not capped like
@@ -364,6 +372,43 @@ type APIError struct {
 	retries int
 	// hint is a sentence suggesting what to check.
 	hint string
+}
+
+// Rules of the account's plan that the API names in [PlanLimit].Rule. The API
+// may name others.
+const (
+	// PlanRuleUptimeCheckFrequency, PlanRuleAPICheckFrequency and
+	// PlanRuleBrowserCheckFrequency refuse a frequency that the plan does not
+	// include.
+	PlanRuleUptimeCheckFrequency  = "uptime-check-frequency"
+	PlanRuleAPICheckFrequency     = "api-check-frequency"
+	PlanRuleBrowserCheckFrequency = "browser-check-frequency"
+	// PlanRuleUptimeRetryStrategy refuses the retry strategy of a monitor.
+	PlanRuleUptimeRetryStrategy = "uptime-retry-strategy"
+	// PlanRuleUptimeSchedulingStrategy refuses running a monitor in all its
+	// locations in parallel.
+	PlanRuleUptimeSchedulingStrategy = "uptime-scheduling-strategy"
+	// PlanRuleRunLocation refuses the public locations of a check, or how
+	// many there are.
+	PlanRuleRunLocation = "run-location"
+)
+
+// PlanLimit is a rule of the account's plan that refused a request.
+type PlanLimit struct {
+	// Rule names the rule, such as [PlanRuleRunLocation].
+	Rule string `json:"rule"`
+	// Reason says why the rule refused the request.
+	Reason string `json:"reason"`
+	// DeniedLocations are the requested locations that the plan does not
+	// include. Only set for [PlanRuleRunLocation], and empty when there are
+	// more locations than MaxLocations.
+	DeniedLocations []string `json:"deniedLocations"`
+	// AllowedLocations are the locations that the plan includes. Only set
+	// for [PlanRuleRunLocation].
+	AllowedLocations []string `json:"allowedLocations"`
+	// MaxLocations is how many locations a check can run from on the plan.
+	// Only set for [PlanRuleRunLocation].
+	MaxLocations int `json:"maxLocations"`
 }
 
 // Error implements the error interface.
@@ -492,7 +537,7 @@ func plural(n int, one, many string) string {
 
 // errorBody is the error response body of the API: a Boom error payload,
 // optionally with an error code and, for validation errors, the offending
-// keys. Code and Details are raw because their shape is not the same on
+// keys. Code, Details and ValidationErrors are raw because their shape is not the same on
 // every endpoint: they are decoded only where the SDK knows it, so that an
 // unexpected shape does not make the whole body undecodable.
 type errorBody struct {
@@ -504,6 +549,7 @@ type errorBody struct {
 	Validation *struct {
 		Keys []string `json:"keys"`
 	} `json:"validation"`
+	ValidationErrors json.RawMessage `json:"validationErrors"`
 }
 
 // newAPIError describes res, a response whose status the method does not
@@ -539,6 +585,13 @@ func newAPIError(res rawResponse, want []int, accountID string) error {
 			e.Message = excerpt(parsed.Message)
 			if parsed.Validation != nil {
 				e.Details = emptyIfNil(parsed.Validation.Keys)
+			}
+			if status == http.StatusPaymentRequired {
+				// Plan limits of another shape are left out entirely.
+				var limits []PlanLimit
+				if json.Unmarshal(parsed.ValidationErrors, &limits) == nil {
+					e.PlanLimits = limits
+				}
 			}
 		} else {
 			e.Message = excerpt(trimmed)

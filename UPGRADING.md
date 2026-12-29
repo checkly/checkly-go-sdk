@@ -193,7 +193,7 @@ log.Println(monitor.Name)
   | `ErrUnauthorized` | 401: the server rejected the API key |
   | `ErrForbidden` | any 403 |
   | `ErrAccountNotAccessible` | 403 with code `ERR_ACCOUNT_NOT_ACCESSIBLE`; also matches `ErrForbidden` |
-  | `ErrPlanLimit` | 402 |
+  | `ErrPlanLimit` | 402; `APIError.PlanLimits` lists the plan rules that refused the request, if the API names them; since v2.12 |
   | `ErrConflict` | 409 |
   | `ErrRateLimited` | 429 still rate limited after the client's retries |
   | `ErrSlackIntegrationNotConnected` | 400 with code `ERR_SLACK_INTEGRATION_NOT_CONNECTED` or `slack_integration_not_connected`: a Slack App alert channel on an account without a connected Slack workspace; the error is a `*SlackIntegrationNotConnectedError`, whose text says how to connect one without the request and response details, and which wraps the `*APIError`; also matches `ErrBadRequest` |
